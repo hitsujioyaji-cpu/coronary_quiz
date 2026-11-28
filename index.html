@@ -95,7 +95,16 @@
             </div>
 
             <div id="quiz-area" class="flex-grow flex flex-col">
-                <h3 class="text-lg md:text-xl font-bold text-slate-700 mb-5 leading-tight">What is the name of the highlighted artery?</h3>
+                <h3 class="text-lg md:text-xl font-bold text-slate-700 mb-4 leading-tight">What is the name of the highlighted artery?</h3>
+
+                <!-- Hint: before answering it describes the artery's role without naming it; afterwards it explains the answer -->
+                <div class="mb-4 shrink-0">
+                    <button id="hint-btn" class="inline-flex items-center gap-1.5 text-sm font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full transition-colors">
+                        <span aria-hidden="true">💡</span> Show hint
+                    </button>
+                    <div id="hint-box" class="hidden mt-3 text-sm leading-relaxed rounded-xl border px-4 py-3"></div>
+                </div>
+
                 <div id="options-container" class="space-y-3 flex-grow"></div>
                 <div class="mt-6 shrink-0 h-14">
                     <button id="next-btn" class="hidden w-full py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all active:scale-[0.98]">
@@ -109,7 +118,8 @@
                     <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
                 </div>
                 <h2 class="text-4xl font-black text-slate-800 mb-3 tracking-tight">Quiz Complete!</h2>
-                <p class="text-slate-500 mb-8 text-lg font-medium">You scored <span id="final-score" class="font-black text-2xl text-blue-600"></span> out of <span id="total-questions" class="font-bold"></span>.</p>
+                <p class="text-slate-500 mb-2 text-lg font-medium">You scored <span id="final-score" class="font-black text-2xl text-blue-600"></span> out of <span id="total-questions" class="font-bold"></span>.</p>
+                <p id="hints-used" class="text-slate-400 mb-8 text-sm font-medium"></p>
                 <button id="restart-btn" class="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-xl shadow-lg hover:shadow-blue-500/30 transition-all active:scale-[0.98] w-full max-w-sm">
                     Restart Quiz
                 </button>
@@ -124,26 +134,78 @@
         import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
         // ---------- 1. QUIZ DATA & LOGIC (same flow as the 2D version) ----------
+        // hint: shown before answering, so it never names the artery itself.
+        // about: shown after answering, as the explanation.
         const allArteries = [
-            { id: 'lmca',   name: 'Left Main Coronary Artery (LMCA)' },
-            { id: 'lad',    name: 'Left Anterior Descending (LAD)' },
-            { id: 'lcx',    name: 'Left Circumflex Artery (LCx)' },
-            { id: 'rca',    name: 'Right Coronary Artery (RCA)' },
-            { id: 'pda',    name: 'Posterior Descending Artery (PDA)' },
-            { id: 'plv',    name: 'Posterior Left Ventricular (PLV)' },
-            { id: 'rma',    name: 'Right Marginal Artery (Acute Marginal)' },
-            { id: 'd1',     name: 'Diagonal Branch (D1)' },
-            { id: 'd2',     name: 'Second Diagonal Branch (D2)' },
-            { id: 'om',     name: 'Obtuse Marginal Branch (OM1)' },
-            { id: 'om2',    name: 'Second Obtuse Marginal Branch (OM2)' },
-            { id: 'ri',     name: 'Ramus Intermedius (RI)' },
-            { id: 'conus',  name: 'Conus Branch' },
-            { id: 'septal', name: 'First Septal Perforator (S1)' },
-            { id: 'san',    name: 'Sinoatrial Nodal Artery (SAN)' }
+            { id: 'lmca', name: 'Left Main Coronary Artery (LMCA)',
+              hint: 'A short trunk from the left aortic sinus that slips between the pulmonary trunk and the left atrial appendage, then splits in two (sometimes three). Narrowing here threatens most of the left ventricle at once.',
+              about: 'Usually only 1–2 cm long. It divides into the LAD and the LCx (plus a ramus intermedius in some people). Significant left main disease is a classic indication for bypass surgery.' },
+            { id: 'lad', name: 'Left Anterior Descending (LAD)',
+              hint: 'Runs down the front groove between the two ventricles toward the apex, often wrapping around it. It supplies the anterior wall, the apex and the front two-thirds of the septum.',
+              about: 'Also called the anterior interventricular artery. A proximal blockage is nicknamed the "widow-maker" because of the large territory it supplies. It gives off the diagonal and septal branches.' },
+            { id: 'lcx', name: 'Left Circumflex Artery (LCx)',
+              hint: 'Curves to the left and backward in the groove between the left atrium and left ventricle. It supplies the lateral wall of the left ventricle and the left atrium.',
+              about: 'It gives the obtuse marginal branches. In a left-dominant heart (about 10% of people) it also gives the posterior descending artery.' },
+            { id: 'rca', name: 'Right Coronary Artery (RCA)',
+              hint: 'Arises from the right aortic sinus and travels in the right atrioventricular groove around to the back of the heart. In most people it feeds the pacemaker nodes and the inferior wall.',
+              about: 'It supplies the right atrium and ventricle, the SA node (about 60%) and the AV node (about 80–90%). In right dominance (about 70%) it ends as the PDA and the posterolateral branches.' },
+            { id: 'pda', name: 'Posterior Descending Artery (PDA)',
+              hint: 'Runs down the groove on the underside of the heart, between the two ventricles, toward the apex. It supplies the inferior wall and the back third of the septum.',
+              about: 'Also called the posterior interventricular artery. Whichever main artery gives it off defines the heart\'s "dominance". Here it comes from the RCA, so this heart is right-dominant.' },
+            { id: 'plv', name: 'Posterior Left Ventricular (PLV)',
+              hint: 'Continues past the crux, where the grooves meet at the back, then turns onto the back of the left ventricle. It supplies the posterolateral wall.',
+              about: 'Also called the posterolateral branch. It comes from the RCA in a right-dominant heart and from the LCx in a left-dominant one.' },
+            { id: 'rma', name: 'Right Marginal Artery (Acute Marginal)',
+              hint: 'Runs along the sharp lower right border of the heart and supplies the free wall of the right ventricle.',
+              about: 'A branch of the RCA. That border is called "acute" because it forms a sharp angle, unlike the rounded "obtuse" margin on the left.' },
+            { id: 'd1', name: 'Diagonal Branch (D1)',
+              hint: 'The first of several branches that leave the front interventricular artery at an angle to cross the anterolateral wall of the left ventricle.',
+              about: 'A branch of the LAD. Diagonals are numbered from the top down. A large D1 is an important territory in its own right.' },
+            { id: 'd2', name: 'Second Diagonal Branch (D2)',
+              hint: 'A branch further down the front interventricular artery, angled across the anterolateral left ventricle, roughly parallel to the one above it.',
+              about: 'Also a branch of the LAD. Diagonals vary a lot in number and size from person to person.' },
+            { id: 'om', name: 'Obtuse Marginal Branch (OM1)',
+              hint: 'The first large branch to run down the rounded left border of the heart. It supplies the lateral wall of the left ventricle.',
+              about: 'A branch of the LCx and a common target for bypass grafts. That border is called "obtuse" because it is rounded and blunt.' },
+            { id: 'om2', name: 'Second Obtuse Marginal Branch (OM2)',
+              hint: 'Another branch of the same left-sided system, running down the lateral and posterolateral left ventricle behind the first one.',
+              about: 'A branch of the LCx. Marginal branches are numbered in order of origin along the circumflex.' },
+            { id: 'ri', name: 'Ramus Intermedius (RI)',
+              hint: 'Present in about a third of people: a third branch that starts exactly where the left main trunk divides, running between the diagonal and marginal territories.',
+              about: 'When present, it makes the left main a trifurcation (LAD, RI and LCx). It supplies the anterolateral and lateral left ventricle.' },
+            { id: 'conus', name: 'Conus Branch',
+              hint: 'Often the very first, small branch of the right-sided system. It curves onto the outflow tract of the right ventricle, just below the pulmonary valve.',
+              about: 'In about 30–50% of people it comes straight off its own aortic opening. With the LAD it can form a collateral ring called the circle of Vieussens.' },
+            { id: 'septal', name: 'First Septal Perforator (S1)',
+              hint: 'Dives straight from the front interventricular artery into the wall between the ventricles, so it sits hidden beneath the surface.',
+              about: 'A branch of the LAD. Septal perforators supply the front two-thirds of the septum and the bundle branches. S1 is the artery targeted in alcohol septal ablation for obstructive hypertrophic cardiomyopathy.' },
+            { id: 'san', name: 'Sinoatrial Nodal Artery (SAN)',
+              hint: 'A small branch that climbs over the right atrium toward the superior vena cava to supply the heart\'s natural pacemaker.',
+              about: 'It comes from the RCA in about 60% of people and from the LCx in about 40%. Losing it can cause sinus node dysfunction.' }
         ];
 
         let quizQuestions = [], currentQuestionIndex = 0, score = 0, hasAnswered = false;
+        let hintShown = false, hintsUsed = 0;
         const $ = (id) => document.getElementById(id);
+        const hintBtn = $('hint-btn'), hintBox = $('hint-box');
+        const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+        function showHint() {
+            if (hintShown || hasAnswered) return;
+            hintShown = true; hintsUsed++;
+            const t = quizQuestions[currentQuestionIndex].target;
+            hintBox.className = 'mt-3 text-sm leading-relaxed rounded-xl border px-4 py-3 bg-amber-50 border-amber-200 text-amber-900';
+            hintBox.innerHTML = `<span class="font-bold">Hint:</span> ${esc(t.hint)}`;
+            hintBtn.classList.add('hidden');
+        }
+        function showExplanation(isCorrect) {
+            const t = quizQuestions[currentQuestionIndex].target;
+            hintBox.className = 'mt-3 text-sm leading-relaxed rounded-xl border px-4 py-3 ' +
+                (isCorrect ? 'bg-green-50 border-green-200 text-green-900' : 'bg-slate-100 border-slate-200 text-slate-700');
+            hintBox.innerHTML = `<span class="font-bold">${esc(t.name)}.</span> ${esc(t.hint)} ${esc(t.about)}`;
+            hintBtn.classList.add('hidden');
+        }
+        hintBtn.addEventListener('click', showHint);
         const optionsContainer = $('options-container'), nextBtn = $('next-btn');
         const quizArea = $('quiz-area'), resultArea = $('result-area');
         const instructionOverlay = $('instruction-overlay');
@@ -158,14 +220,22 @@
         }
 
         function generateQuestions() {
-            quizQuestions = shuffleArray(allArteries).map(target => {
+            // Fresh random order every session; also avoid opening with the same artery as last time
+            let order = shuffleArray(allArteries);
+            let lastFirst = null;
+            try { lastFirst = localStorage.getItem('coronaryQuiz.lastFirst'); } catch (e) {}
+            if (order[0].id === lastFirst) order.push(order.shift());
+            try { localStorage.setItem('coronaryQuiz.lastFirst', order[0].id); } catch (e) {}
+            quizQuestions = order.map(target => {
                 const others = shuffleArray(allArteries.filter(a => a.id !== target.id)).slice(0, 3);
                 return { target, options: shuffleArray([target, ...others]) };
             });
         }
 
         function loadQuestion() {
-            hasAnswered = false;
+            hasAnswered = false; hintShown = false;
+            hintBtn.classList.remove('hidden');
+            hintBox.className = 'hidden'; hintBox.innerHTML = '';
             nextBtn.classList.add('hidden');
             instructionOverlay.classList.remove('opacity-0');
             const q = quizQuestions[currentQuestionIndex];
@@ -196,6 +266,7 @@
             });
             if (isCorrect) { score++; $('score-display').innerText = score; }
             else { btnEl.classList.add('incorrect'); btnEl.classList.remove('border-slate-200'); }
+            showExplanation(isCorrect);
             setTimeout(() => {
                 nextBtn.classList.remove('hidden');
                 nextBtn.innerText = currentQuestionIndex === quizQuestions.length - 1 ? 'See Results ➔' : 'Next Question ➔';
@@ -209,11 +280,12 @@
             resultArea.classList.remove('hidden'); resultArea.classList.add('flex');
             $('final-score').innerText = score;
             $('total-questions').innerText = quizQuestions.length;
+            $('hints-used').innerText = hintsUsed === 0 ? 'No hints used.' : `Hints used: ${hintsUsed}`;
         }
 
         function initApp() {
             generateQuestions();
-            currentQuestionIndex = 0; score = 0; $('score-display').innerText = 0;
+            currentQuestionIndex = 0; score = 0; hintsUsed = 0; $('score-display').innerText = 0;
             quizArea.classList.remove('hidden'); quizArea.classList.add('flex');
             resultArea.classList.add('hidden'); resultArea.classList.remove('flex');
             resetViews();
