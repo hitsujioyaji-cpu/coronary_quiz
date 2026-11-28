@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coronary Artery Quiz 3D</title>
+    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+    <style>
+        body { overscroll-behavior-y: none; }
+        .option-btn { transition: all 0.2s ease; }
+        .option-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+        }
+        .option-btn:active:not(:disabled) { transform: translateY(0); }
+        .correct { background-color: #22c55e !important; color: white !important; border-color: #16a34a !important; }
+        .incorrect { background-color: #ef4444 !important; color: white !important; border-color: #dc2626 !important; }
+        .view-pane { touch-action: none; cursor: grab; }
+        .view-pane:active { cursor: grabbing; }
+        #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800 flex items-center justify-center p-4">
+
+    <div class="max-w-5xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row h-[85vh] min-h-[600px]">
+
+        <!-- Left: two live 3D views of the same heart -->
+        <div id="viz" class="select-none w-full md:w-3/5 bg-slate-900 relative flex flex-col md:flex-row border-b md:border-b-0 md:border-r border-slate-700 h-[40vh] md:h-full overflow-hidden">
+            <canvas id="gl"></canvas>
+
+            <div id="pane-ant" class="view-pane flex-1 relative border-b md:border-b-0 md:border-r border-slate-700">
+                <div class="absolute top-4 left-4 z-10 pointer-events-none">
+                    <h2 class="text-xs font-bold text-slate-300 tracking-widest uppercase bg-slate-900/60 backdrop-blur px-3 py-1 rounded-full border border-slate-700 shadow-lg">Anterior</h2>
+                </div>
+            </div>
+            <div id="pane-post" class="view-pane flex-1 relative">
+                <div class="absolute top-4 left-4 z-10 pointer-events-none">
+                    <h2 class="text-xs font-bold text-slate-300 tracking-widest uppercase bg-slate-900/60 backdrop-blur px-3 py-1 rounded-full border border-slate-700 shadow-lg">Posterior</h2>
+                </div>
+            </div>
+
+            <div class="absolute bottom-6 left-0 right-0 flex flex-col items-center pointer-events-none z-10 gap-2">
+                <span id="instruction-overlay" class="bg-blue-600/90 backdrop-blur px-5 py-2 rounded-full text-sm font-bold text-white shadow-[0_0_15px_rgba(37,99,235,0.5)] border border-blue-400 transition-opacity">
+                    Identify the highlighted artery
+                </span>
+                <span class="text-[11px] text-slate-400 font-medium">Drag to rotate · scroll to zoom · double-click to reset</span>
+            </div>
+
+            <button id="reset-view-btn" title="Rotate the heart back to the default views"
+                class="absolute top-3 right-3 z-20 flex items-center gap-1.5 text-xs font-bold text-slate-200 tracking-wide uppercase bg-slate-800/80 hover:bg-blue-600 backdrop-blur px-3 py-1.5 rounded-full border border-slate-600 hover:border-blue-400 shadow-lg transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                Reset view
+            </button>
+
+            <div id="loading"class="absolute inset-0 flex items-center justify-center bg-slate-900 z-20 text-slate-300 text-sm font-semibold">
+                Loading 3D heart…
+            </div>
+        </div>
+
+        <!-- Right: quiz interface -->
+        <div class="w-full md:w-2/5 p-6 md:p-8 flex flex-col h-[45vh] md:h-full overflow-y-auto bg-slate-50">
+            <div class="flex justify-between items-start mb-6 shrink-0">
+                <div>
+                    <div class="flex items-center gap-3">
+                        <h1 class="text-2xl md:text-3xl font-black text-slate-800 tracking-tight">Coronary Quiz</h1>
+                        <button id="mid-quiz-restart-btn" title="Restart Quiz" class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-100 rounded-full transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        </button>
+                    </div>
+                    <p class="text-sm font-medium text-slate-500 mt-1" id="progress-text">Question 1 of 15</p>
+                </div>
+                <div class="bg-white border border-slate-200 px-4 py-2 rounded-xl text-center shadow-sm">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-0.5">Score</p>
+                    <p class="text-2xl font-black text-blue-600 leading-none" id="score-display">0</p>
+                </div>
+            </div>
+
+            <div class="w-full bg-slate-200 rounded-full h-2 mb-8 overflow-hidden shrink-0">
+                <div id="progress-bar" class="bg-gradient-to-r from-blue-500 to-cyan-400 h-2 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+            </div>
+
+            <div id="quiz-area" class="flex-grow flex flex-col">
+                <h3 class="text-lg md:text-xl font-bold text-slate-700 mb-5 leading-tight">What is the name of the highlighted artery?</h3>
+                <div id="options-container" class="space-y-3 flex-grow"></div>
+                <div class="mt-6 shrink-0 h-14">
+                    <button id="next-btn" class="hidden w-full py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all active:scale-[0.98]">
+                        Next Question ➔
+                    </button>
+                </div>
+            </div>
+
+            <div id="result-area" class="flex-grow flex-col justify-center items-center text-center hidden">
+                <div class="w-24 h-24 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-green-200">
+                    <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <h2 class="text-4xl font-black text-slate-800 mb-3 tracking-tight">Quiz Complete!</h2>
+                <p class="text-slate-500 mb-8 text-lg font-medium">You scored <span id="final-score" class="font-black text-2xl text-blue-600"></span> out of <span id="total-questions" class="font-bold"></span>.</p>
+                <button id="restart-btn" class="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-xl shadow-lg hover:shadow-blue-500/30 transition-all active:scale-[0.98] w-full max-w-sm">
+                    Restart Quiz
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        // ---------- 1. QUIZ DATA & LOGIC (same flow as the 2D version) ----------
+        const allArteries = [
+            { id: 'lmca',   name: 'Left Main Coronary Artery (LMCA)' },
+            { id: 'lad',    name: 'Left Anterior Descending (LAD)' },
+            { id: 'lcx',    name: 'Left Circumflex Artery (LCx)' },
+            { id: 'rca',    name: 'Right Coronary Artery (RCA)' },
+            { id: 'pda',    name: 'Posterior Descending Artery (PDA)' },
+            { id: 'plv',    name: 'Posterior Left Ventricular (PLV)' },
+            { id: 'rma',    name: 'Right Marginal Artery (Acute Marginal)' },
+            { id: 'd1',     name: 'Diagonal Branch (D1)' },
+            { id: 'd2',     name: 'Second Diagonal Branch (D2)' },
+            { id: 'om',     name: 'Obtuse Marginal Branch (OM1)' },
+            { id: 'om2',    name: 'Second Obtuse Marginal Branch (OM2)' },
+            { id: 'ri',     name: 'Ramus Intermedius (RI)' },
+            { id: 'conus',  name: 'Conus Branch' },
+            { id: 'septal', name: 'First Septal Perforator (S1)' },
+            { id: 'san',    name: 'Sinoatrial Nodal Artery (SAN)' }
+        ];
+
+        let quizQuestions = [], currentQuestionIndex = 0, score = 0, hasAnswered = false;
+        const $ = (id) => document.getElementById(id);
+        const optionsContainer = $('options-container'), nextBtn = $('next-btn');
+        const quizArea = $('quiz-area'), resultArea = $('result-area');
+        const instructionOverlay = $('instruction-overlay');
+
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function generateQuestions() {
+            quizQuestions = shuffleArray(allArteries).map(target => {
+                const others = shuffleArray(allArteries.filter(a => a.id !== target.id)).slice(0, 3);
+                return { target, options: shuffleArray([target, ...others]) };
+            });
+        }
+
+        function loadQuestion() {
+            hasAnswered = false;
+            nextBtn.classList.add('hidden');
+            instructionOverlay.classList.remove('opacity-0');
+            const q = quizQuestions[currentQuestionIndex];
+            $('progress-text').innerText = `Question ${currentQuestionIndex + 1} of ${quizQuestions.length}`;
+            $('progress-bar').style.width = `${(currentQuestionIndex / quizQuestions.length) * 100}%`;
+            highlightArtery(q.target.id);
+            optionsContainer.innerHTML = '';
+            q.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn w-full text-left px-5 py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-semibold hover:border-blue-400 hover:bg-blue-50 focus:outline-none shadow-sm';
+                btn.innerText = opt.name;
+                btn.dataset.id = opt.id;
+                btn.onclick = () => handleAnswer(opt, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(selected, btnEl) {
+            if (hasAnswered) return;
+            hasAnswered = true;
+            instructionOverlay.classList.add('opacity-0');
+            const q = quizQuestions[currentQuestionIndex];
+            const isCorrect = selected.id === q.target.id;
+            optionsContainer.querySelectorAll('button').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:border-blue-400', 'hover:bg-blue-50');
+                if (btn.dataset.id === q.target.id) { btn.classList.add('correct'); btn.classList.remove('border-slate-200'); }
+            });
+            if (isCorrect) { score++; $('score-display').innerText = score; }
+            else { btnEl.classList.add('incorrect'); btnEl.classList.remove('border-slate-200'); }
+            setTimeout(() => {
+                nextBtn.classList.remove('hidden');
+                nextBtn.innerText = currentQuestionIndex === quizQuestions.length - 1 ? 'See Results ➔' : 'Next Question ➔';
+            }, 300);
+        }
+
+        function showResults() {
+            highlightArtery(null);
+            $('progress-bar').style.width = '100%';
+            quizArea.classList.remove('flex'); quizArea.classList.add('hidden');
+            resultArea.classList.remove('hidden'); resultArea.classList.add('flex');
+            $('final-score').innerText = score;
+            $('total-questions').innerText = quizQuestions.length;
+        }
+
+        function initApp() {
+            generateQuestions();
+            currentQuestionIndex = 0; score = 0; $('score-display').innerText = 0;
+            quizArea.classList.remove('hidden'); quizArea.classList.add('flex');
+            resultArea.classList.add('hidden'); resultArea.classList.remove('flex');
+            resetViews();
+            loadQuestion();
+        }
+
+        nextBtn.addEventListener('click', () => {
+            currentQuestionIndex++;
+            currentQuestionIndex < quizQuestions.length ? loadQuestion() : showResults();
+        });
+        $('restart-btn').addEventListener('click', initApp);
+        $('mid-quiz-restart-btn').addEventListener('click', initApp);
+
+        // ---------- 2. 3D ENGINE: one scene, two viewports ----------
+        const canvas = $('gl'), viz = $('viz');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        renderer.setScissorTest(true);
+
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.add(new THREE.HemisphereLight(0xfff1f0, 0x1e293b, 0.35));
+        // Studio-style lighting: warm key with soft shadows, two key-side fills, cool rims front and back
+        const key = new THREE.DirectionalLight(0xfff0e0, 2.4); key.position.set(4, 7, 8);
+        key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+        key.shadow.radius = 4;
+        scene.add(key, key.target);
+        const fill = new THREE.DirectionalLight(0xffe4e6, 0.7); fill.position.set(-7, 1, 5); scene.add(fill);
+        const fillBack = new THREE.DirectionalLight(0xfff0e0, 1.7); fillBack.position.set(-4, 6, -8); scene.add(fillBack);
+        const rim = new THREE.DirectionalLight(0xbfdbfe, 1.6); rim.position.set(-6, 4, -6); scene.add(rim);
+        const rim2 = new THREE.DirectionalLight(0xbfdbfe, 1.2); rim2.position.set(7, 3, -3); scene.add(rim2);
+
+        // Procedural tileable bump texture (no download needed): fine glistening micro-detail for wet tissue
+        function makeNoiseNormalMap(size = 512, strength = 2.2) {
+            const h = new Float32Array(size * size);
+            for (const [cells, amp] of [[8, 1], [16, 0.6], [32, 0.35], [64, 0.2], [128, 0.12]]) {
+                const g = Array.from({ length: cells * cells }, () => Math.random());
+                const at = (x, y) => g[((y + cells) % cells) * cells + ((x + cells) % cells)];
+                for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                    const fx = x / size * cells, fy = y / size * cells, x0 = Math.floor(fx), y0 = Math.floor(fy);
+                    let tx = fx - x0, ty = fy - y0; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+                    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+                    const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+                    h[y * size + x] += (a + (b - a) * ty) * amp;
+                }
+            }
+            const data = new Uint8Array(size * size * 4);
+            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                const H = (xx, yy) => h[((yy + size) % size) * size + ((xx + size) % size)];
+                const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength;
+                const n = new THREE.Vector3(-dx, -dy, 1).normalize(), i = (y * size + x) * 4;
+                data[i] = (n.x * 0.5 + 0.5) * 255; data[i + 1] = (n.y * 0.5 + 0.5) * 255; data[i + 2] = (n.z * 0.5 + 0.5) * 255; data[i + 3] = 255;
+            }
+            const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true;
+            t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+            t.needsUpdate = true;
+            return t;
+        }
+        const wetNormal = makeNoiseNormalMap();
+        const BG = new THREE.Color(0x0f172a);
+
+        // Each view orbits the heart centre; anterior looks from +Z, posterior from -Z (glTF Y-up).
+        const views = [
+            { pane: $('pane-ant'),  home: { az: 0,       el: 0.08, dist: 1 } },
+            { pane: $('pane-post'), home: { az: Math.PI, el: 0.08, dist: 1 } }
+        ];
+        const target = new THREE.Vector3();
+        let baseDist = 15;
+        views.forEach(v => {
+            v.cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+            v.state = { ...v.home };
+        });
+
+        function placeCamera(v) {
+            const { az, el, dist } = v.state, d = dist * baseDist;
+            v.cam.position.set(
+                target.x + d * Math.cos(el) * Math.sin(az),
+                target.y + d * Math.sin(el),
+                target.z + d * Math.cos(el) * Math.cos(az));
+            v.cam.lookAt(target);
+        }
+        // Smoothly turn both views back to their default anterior / posterior positions
+        let resetAnim = null;
+        function resetViews(animate = false) {
+            if (!animate) { resetAnim = null; views.forEach(v => { v.state = { ...v.home }; placeCamera(v); }); return; }
+            resetAnim = { t0: performance.now(), from: views.map(v => {
+                // take the shortest way round
+                const az = v.home.az + Math.atan2(Math.sin(v.state.az - v.home.az), Math.cos(v.state.az - v.home.az));
+                return { ...v.state, az };
+            }) };
+        }
+        function stepReset() {
+            if (!resetAnim) return;
+            const k = Math.min((performance.now() - resetAnim.t0) / 600, 1), e = 1 - Math.pow(1 - k, 3);
+            views.forEach((v, i) => {
+                const f = resetAnim.from[i];
+                v.state = { az: f.az + (v.home.az - f.az) * e, el: f.el + (v.home.el - f.el) * e, dist: f.dist + (v.home.dist - f.dist) * e };
+                placeCamera(v);
+            });
+            if (k >= 1) resetAnim = null;
+        }
+        $('reset-view-btn').addEventListener('click', () => resetViews(true));
+        window.quizViews = views;   // handy for debugging in the console
+        window.quizScene = scene;
+
+        // Pointer control per pane: drag = orbit, wheel / pinch = zoom, double-click = reset
+        views.forEach(v => {
+            const ptrs = new Map(); let pinch0 = 0, dist0 = 1;
+            v.pane.addEventListener('pointerdown', e => {
+                resetAnim = null;
+                v.pane.setPointerCapture(e.pointerId);
+                ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (ptrs.size === 2) {
+                    const [a, b] = [...ptrs.values()];
+                    pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = v.state.dist;
+                }
+            });
+            v.pane.addEventListener('pointermove', e => {
+                if (!ptrs.has(e.pointerId)) return;
+                const prev = ptrs.get(e.pointerId);
+                ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (ptrs.size === 1) {
+                    v.state.az -= (e.clientX - prev.x) * 0.008;
+                    v.state.el = THREE.MathUtils.clamp(v.state.el + (e.clientY - prev.y) * 0.008, -1.4, 1.4);
+                } else if (ptrs.size === 2) {
+                    const [a, b] = [...ptrs.values()];
+                    const d = Math.hypot(a.x - b.x, a.y - b.y);
+                    v.state.dist = THREE.MathUtils.clamp(dist0 * pinch0 / Math.max(d, 1), 0.45, 2.2);
+                }
+                placeCamera(v);
+            });
+            const up = e => { ptrs.delete(e.pointerId); };
+            v.pane.addEventListener('pointerup', up);
+            v.pane.addEventListener('pointercancel', up);
+            v.pane.addEventListener('wheel', e => {
+                e.preventDefault();
+                v.state.dist = THREE.MathUtils.clamp(v.state.dist * Math.exp(e.deltaY * 0.001), 0.45, 2.2);
+                placeCamera(v);
+            }, { passive: false });
+            v.pane.addEventListener('dblclick', () => { v.state = { ...v.home }; placeCamera(v); });
+        });
+
+        // ---------- 3. ARTERY MATERIALS & HIGHLIGHT ----------
+        // Coronary arteries: deep red vessel wall under a wet, glossy film (clearcoat), soft velvety sheen at grazing angles
+        const arteryMat = new THREE.MeshPhysicalMaterial({
+            color: 0x9b1c1c, roughness: 0.5, metalness: 0.0,
+            clearcoat: 0.9, clearcoatRoughness: 0.12,
+            sheen: 0.6, sheenColor: new THREE.Color(0xff9a8a), sheenRoughness: 0.45,
+            emissive: 0x2a0202, emissiveIntensity: 1.0, envMapIntensity: 1.1
+        });
+        const highlightMat = new THREE.MeshStandardMaterial({
+            color: 0x7dd3fc, roughness: 0.2, emissive: 0x38bdf8, emissiveIntensity: 1.2
+        });
+        // Bluish glow: inflated shells around the artery, bright over the vessel and fading to nothing at the shell's edge, added on top of the scene
+        function makeGlowMat(color, thickness, power, strength) {
+            return new THREE.ShaderMaterial({
+                uniforms: {
+                    uColor: { value: new THREE.Color(color) },
+                    uThickness: { value: thickness },
+                    uPower: { value: power },
+                    uStrength: { value: strength }
+                },
+                vertexShader: `
+                    uniform float uThickness;
+                    varying vec3 vNormal;
+                    varying vec3 vView;
+                    void main() {
+                        vec3 p = position + normal * uThickness;
+                        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                        vNormal = normalize(normalMatrix * normal);
+                        vView = normalize(-mv.xyz);
+                        gl_Position = projectionMatrix * mv;
+                    }`,
+                fragmentShader: `
+                    uniform vec3 uColor;
+                    uniform float uPower;
+                    uniform float uStrength;
+                    varying vec3 vNormal;
+                    varying vec3 vView;
+                    void main() {
+                        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+                        float a = pow(facing, uPower) * uStrength;
+                        gl_FragColor = vec4(uColor * a, a);
+                    }`,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.FrontSide
+            });
+        }
+        // inner halo hugs the vessel, outer halo is a soft wide bloom
+        const glowInner = makeGlowMat(0x38bdf8, 0.06, 1.5, 0.9);
+        const glowOuter = makeGlowMat(0x3b82f6, 0.22, 3.0, 0.55);
+        // Faint copy drawn through the heart, so a highlighted artery is findable even when it's on the far side
+        const ghostMat = new THREE.MeshBasicMaterial({
+            color: 0x60a5fa, transparent: true, opacity: 0.28, depthTest: false, depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const arteries = {};   // quiz_id -> { mesh, ghost }
+
+        function highlightArtery(id) {
+            Object.entries(arteries).forEach(([qid, a]) => {
+                const on = qid === id;
+                a.mesh.material = on ? highlightMat : arteryMat;
+                a.mesh.scale.setScalar(on ? 1.25 : 1);
+                a.ghost.visible = on;
+                a.glows.forEach(g => { g.visible = on; });
+            });
+        }
+
+        // ---------- 4. LOAD MODEL ----------
+        const draco = new DRACOLoader();
+        draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+        const loader = new GLTFLoader();
+        loader.setDRACOLoader(draco);
+        loader.load('heart_quiz.glb', gltf => {
+            const root = gltf.scene;
+            const meshes = [];
+            root.traverse(o => { if (o.isMesh) meshes.push(o); });   // collect first: glow layers get added below
+            meshes.forEach(o => {
+                const qid = o.userData && o.userData.quiz_id;
+                if (qid) {
+                    // Scale tubes about their own centre so the highlight "thickens" in place
+                    o.geometry.computeBoundingBox();
+                    const c = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+                    o.geometry.translate(-c.x, -c.y, -c.z);
+                    o.position.add(c);
+                    o.material = arteryMat;
+                    const ghost = new THREE.Mesh(o.geometry, ghostMat);
+                    ghost.renderOrder = 999; ghost.visible = false;
+                    o.add(ghost);
+                    if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+                    const glows = [glowInner, glowOuter].map((m, k) => {
+                        const g = new THREE.Mesh(o.geometry, m);
+                        g.renderOrder = 10 + k; g.visible = false;
+                        o.add(g); return g;
+                    });
+                    arteries[qid] = { mesh: o, ghost, glows };
+                    o.castShadow = true; o.receiveShadow = true;
+                } else {
+                    // Heart body: keep the generator's colour / normal / roughness / AO maps, but render it as
+                    // wet living tissue rather than the generator's semi-metallic default
+                    const src = o.material;
+                    const m = new THREE.MeshPhysicalMaterial({
+                        map: src.map,
+                        normalMap: src.normalMap, normalScale: new THREE.Vector2(1.6, 1.6),
+                        roughnessMap: src.roughnessMap, roughness: 0.72,
+                        aoMap: src.aoMap, aoMapIntensity: 1.0,
+                        metalness: 0.0,
+                        clearcoat: 0.55, clearcoatRoughness: 0.28,
+                        clearcoatNormalMap: wetNormal, clearcoatNormalScale: new THREE.Vector2(0.35, 0.35),
+                        sheen: 0.35, sheenColor: new THREE.Color(0xff6b5a), sheenRoughness: 0.6,
+                        envMapIntensity: 0.9
+                    });
+                    wetNormal.repeat.set(6, 6);
+                    if (src.aoMap && !o.geometry.attributes.uv1) o.geometry.setAttribute('uv1', o.geometry.attributes.uv);
+                    o.material = m; src.dispose();
+                    o.castShadow = true; o.receiveShadow = true;
+                }
+            });
+            scene.add(root);
+            const box = new THREE.Box3().setFromObject(root);
+            box.getCenter(target);
+            baseDist = box.getSize(new THREE.Vector3()).length() * 1.4;
+            // fit the key light's shadow camera snugly around the heart
+            const rad = box.getSize(new THREE.Vector3()).length() / 2;
+            key.target.position.copy(target);
+            key.position.copy(target).add(new THREE.Vector3(4, 7, 8).normalize().multiplyScalar(rad * 3));
+            Object.assign(key.shadow.camera, { left: -rad, right: rad, top: rad, bottom: -rad, near: rad, far: rad * 5 });
+            key.shadow.camera.updateProjectionMatrix();
+            $('loading').remove();
+            initApp();
+        }, undefined, err => {
+            console.error(err);
+            $('loading').innerHTML = '<div class="max-w-xs text-center leading-relaxed">Could not load <b>heart_quiz.glb</b>.<br>' +
+                'Open this page through a web server (e.g. <code>python -m http.server</code> in this folder), not by double-clicking the file.</div>';
+        });
+
+        // ---------- 5. RENDER LOOP ----------
+        function resize() {
+            const w = viz.clientWidth, h = viz.clientHeight;
+            if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio()))
+                renderer.setSize(w, h, false);
+        }
+        const clock = new THREE.Clock();
+        function frame() {
+            resize();
+            stepReset();
+            const t = clock.getElapsedTime();
+            const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+            highlightMat.emissiveIntensity = 0.9 + 0.5 * pulse;
+            glowInner.uniforms.uStrength.value = 0.7 + 0.4 * pulse;
+            glowOuter.uniforms.uStrength.value = 0.35 + 0.35 * pulse;
+            glowOuter.uniforms.uThickness.value = 0.18 + 0.08 * pulse;
+            ghostMat.opacity = 0.2 + 0.12 * pulse;
+            const vr = viz.getBoundingClientRect();
+            renderer.setScissorTest(false); renderer.setClearColor(BG); renderer.clear(); renderer.setScissorTest(true);
+            views.forEach(v => {
+                const r = v.pane.getBoundingClientRect();
+                const x = r.left - vr.left, y = vr.bottom - r.bottom, w = r.width, h = r.height;
+                if (w < 2 || h < 2) return;
+                renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
+                v.cam.aspect = w / h;
+                // keep the whole heart in frame for narrow panes
+                const aspect = w / h;
+                v.cam.fov = aspect < 1 ? Math.min(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(15)) / aspect)), 80) : 30;
+                v.cam.updateProjectionMatrix();
+                renderer.render(scene, v.cam);
+            });
+            requestAnimationFrame(frame);
+        }
+        resetViews();
+        frame();
+    </script>
+</body>
+</html>
