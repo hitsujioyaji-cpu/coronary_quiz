@@ -2,7 +2,7 @@
   "name": "Coronary Artery Quiz 3D",
   "short_name": "Coronary Quiz",
   "description": "Identify the highlighted coronary artery on a 3D heart.",
-  "id": "./",
+  "id": "/coronary_quiz/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
